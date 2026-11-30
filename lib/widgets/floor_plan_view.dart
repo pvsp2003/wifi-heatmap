@@ -88,6 +88,15 @@ class FloorPlanView extends StatelessWidget {
                 Image.file(image, fit: BoxFit.fill, gaplessPlayback: true)
               else if (survey.type == FloorPlanType.image)
                 const ColoredBox(color: Color(0xFF0C141D))
+              else if (survey.type == FloorPlanType.ar)
+                CustomPaint(
+                  painter: ArPlanPainter(
+                    widthMeters: survey.widthMeters ?? 10,
+                    depthMeters: survey.depthMeters ?? 10,
+                    path: survey.arPath,
+                    floors: survey.arFloors,
+                  ),
+                )
               else
                 CustomPaint(
                   painter: GridPainter(

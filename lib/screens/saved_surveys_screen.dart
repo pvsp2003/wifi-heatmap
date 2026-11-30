@@ -121,7 +121,11 @@ class _SurveyTile extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Icon(
-                  survey.type == FloorPlanType.image ? Icons.map_outlined : Icons.grid_4x4,
+                  switch (survey.type) {
+                    FloorPlanType.image => Icons.map_outlined,
+                    FloorPlanType.grid => Icons.grid_4x4,
+                    FloorPlanType.ar => Icons.view_in_ar,
+                  },
                   color: AppTheme.accent,
                 ),
               ),

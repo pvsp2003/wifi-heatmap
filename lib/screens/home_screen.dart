@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../models/survey.dart';
 import '../models/wifi_reading.dart';
+import '../services/ar_service.dart';
 import '../services/permission_service.dart';
 import '../services/storage_service.dart';
 import '../services/wifi_service.dart';
@@ -17,7 +18,7 @@ import 'saved_surveys_screen.dart';
 import 'survey_screen.dart';
 
 /// Where the floor plan for a new survey comes from.
-enum _FloorPlanSource { gallery, camera, grid }
+enum _FloorPlanSource { ar, gallery, camera, grid }
 
 /// The first screen: big live gauge + network details + start buttons.
 class HomeScreen extends StatefulWidget {
@@ -105,6 +106,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     Survey? survey;
     try {
       switch (source) {
+        case _FloorPlanSource.ar:
+          // Opens the camera screen; returns when the user taps Finish.
+          survey = await ArService.startSurvey(name: name);
+          if (survey == null) return; // cancelled
         case _FloorPlanSource.gallery:
         case _FloorPlanSource.camera:
           final picked = await ImagePicker().pickImage(
@@ -124,6 +129,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           if (size == null) return;
           survey = Survey.grid(name: name, columns: size.columns, rows: size.rows);
       }
+    } on ArSurveyException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+      return;
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -274,8 +284,21 @@ class _NewSurveySheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget option(_FloorPlanSource value, IconData icon, String title, String subtitle) {
+    Widget option(_FloorPlanSource value, IconData icon, String title, String subtitle,
+        {bool recommended = false}) {
       return ListTile(
+        trailing: recommended
+            ? Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppTheme.accent.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text('NEW',
+                    style: TextStyle(
+                        color: AppTheme.accent, fontSize: 11, fontWeight: FontWeight.w700)),
+              )
+            : null,
         leading: Container(
           width: 44,
           height: 44,
@@ -302,6 +325,9 @@ class _NewSurveySheet extends StatelessWidget {
               child: Text('Choose a floor plan',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             ),
+            option(_FloorPlanSource.ar, Icons.view_in_ar,
+                'Walk with camera (AR)', 'No map needed: it tracks you and maps as you walk',
+                recommended: true),
             option(_FloorPlanSource.gallery, Icons.photo_library_outlined,
                 'Upload floor plan image', 'Pick a picture or sketch of your space'),
             option(_FloorPlanSource.camera, Icons.photo_camera_outlined,

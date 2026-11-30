@@ -11,6 +11,12 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
+    <!-- AR walk mode: the camera is used ONLY to track where the phone is.
+         No photos or video are saved. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- AR is optional: the app still installs on phones without ARCore. -->
+    <uses-feature android:name="android.hardware.camera.ar" android:required="false" />
+
     <application
         android:label="WiFi Heatmap"
         android:name="${applicationName}"
@@ -32,6 +38,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Full-screen camera view used by the AR walk mode. -->
+        <activity
+            android:name=".ArSurveyActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+
+        <!-- "optional" = Google Play Services for AR is installed only when the
+             user first opens AR mode, not forced at app install time. -->
+        <meta-data android:name="com.google.ar.core" android:value="optional" />
+
         <!-- Don't delete: used by Flutter's tooling. -->
         <meta-data
             android:name="flutterEmbedding"

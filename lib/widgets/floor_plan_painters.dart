@@ -51,6 +51,110 @@ class GridPainter extends CustomPainter {
       old.columns != columns || old.rows != rows;
 }
 
+/// The automatic map from AR walk mode: a 1-meter grid, the floor area ARCore
+/// detected, and the route you walked.
+class ArPlanPainter extends CustomPainter {
+  ArPlanPainter({
+    required this.widthMeters,
+    required this.depthMeters,
+    required this.path,
+    required this.floors,
+  });
+
+  final double widthMeters;
+  final double depthMeters;
+
+  /// Normalized x0, y0, x1, y1, ...
+  final List<double> path;
+  final List<List<double>> floors;
+
+  Path _polyline(List<double> pts, Size size, {bool close = false}) {
+    final p = Path();
+    for (var i = 0; i + 1 < pts.length; i += 2) {
+      final o = Offset(pts[i] * size.width, pts[i + 1] * size.height);
+      if (i == 0) {
+        p.moveTo(o.dx, o.dy);
+      } else {
+        p.lineTo(o.dx, o.dy);
+      }
+    }
+    if (close) p.close();
+    return p;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF0C141D));
+
+    // 1-meter grid lines; every 5 m brighter.
+    final minor = Paint()
+      ..color = AppTheme.accent.withValues(alpha: 0.07)
+      ..strokeWidth = 1;
+    final major = Paint()
+      ..color = AppTheme.accent.withValues(alpha: 0.2)
+      ..strokeWidth = 1;
+    for (var m = 1; m < widthMeters; m++) {
+      final x = m / widthMeters * size.width;
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), m % 5 == 0 ? major : minor);
+    }
+    for (var m = 1; m < depthMeters; m++) {
+      final y = m / depthMeters * size.height;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), m % 5 == 0 ? major : minor);
+    }
+
+    // Detected floor.
+    for (final floor in floors) {
+      if (floor.length < 6) continue;
+      final p = _polyline(floor, size, close: true);
+      canvas.drawPath(p, Paint()..color = AppTheme.accent.withValues(alpha: 0.10));
+      canvas.drawPath(
+        p,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..color = AppTheme.accent.withValues(alpha: 0.35),
+      );
+    }
+
+    // Walked route + start marker.
+    if (path.length >= 4) {
+      canvas.drawPath(
+        _polyline(path, size),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..strokeJoin = StrokeJoin.round
+          ..strokeCap = StrokeCap.round
+          ..color = Colors.white.withValues(alpha: 0.45),
+      );
+    }
+    if (path.length >= 2) {
+      final start = Offset(path[0] * size.width, path[1] * size.height);
+      canvas.drawCircle(start, 7, Paint()..color = AppTheme.accent2);
+      canvas.drawCircle(start, 3, Paint()..color = Colors.white);
+    }
+
+    // Scale bar: "1 m".
+    final oneMeter = size.width / widthMeters;
+    final y = size.height - 14;
+    final barPaint = Paint()
+      ..color = Colors.white70
+      ..strokeWidth = 2;
+    canvas.drawLine(Offset(12, y), Offset(12 + oneMeter, y), barPaint);
+    canvas.drawLine(Offset(12, y - 4), Offset(12, y + 4), barPaint);
+    canvas.drawLine(Offset(12 + oneMeter, y - 4), Offset(12 + oneMeter, y + 4), barPaint);
+    final tp = TextPainter(
+      text: const TextSpan(text: '1 m', style: TextStyle(color: Colors.white70, fontSize: 10)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, Offset(16 + oneMeter, y - tp.height / 2));
+  }
+
+  @override
+  bool shouldRepaint(ArPlanPainter old) =>
+      old.path != path || old.floors != floors || old.widthMeters != widthMeters;
+}
+
 /// Stretches the small heatmap image over the whole floor plan.
 /// FilterQuality.high makes the GPU blend the cells into smooth gradients.
 class HeatmapImagePainter extends CustomPainter {

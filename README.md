@@ -11,6 +11,8 @@ heatmap over your floor plan:
 ## Features
 
 - A live signal gauge that updates every second: dBm, a 0–100 % quality bar, network name (SSID), channel, band, frequency and link speed
+- **AR walk mode (no map needed):** ARCore tracks the phone through the camera. As you walk, it records the signal every 0.5 m, detects the floor, and builds the map in real meters.
+- **3D view:** a rotatable 3D scene with the heatmap on the floor and a pillar for every reading. Taller pillars mean a stronger signal.
 - Floor plans from an **uploaded image**, a **camera photo**, or a **blank grid**
 - Tap to record a sample. Each sample averages the last 3 readings so values are steadier.
 - A smooth heatmap made with **IDW (Inverse Distance Weighting)** interpolation, drawn semi-transparent so the floor plan stays visible
@@ -29,8 +31,12 @@ wifi_heatmap/
 ├── pubspec.yaml                 ← app name + list of packages it uses
 ├── setup.bat                    ← one-click setup for Windows
 ├── android/app/src/main/
-│   ├── AndroidManifest.xml      ← permissions (Wi-Fi + location)
-│   └── kotlin/.../MainActivity.kt  ← Kotlin code that reads WifiManager
+│   ├── AndroidManifest.xml      ← permissions (Wi-Fi, location, camera)
+│   └── kotlin/.../
+│       ├── MainActivity.kt      ← bridge between Flutter and Android
+│       ├── WifiReader.kt        ← reads the signal from WifiManager
+│       ├── ArSurveyActivity.kt  ← AR walk mode: camera tracking + auto-recording
+│       └── ArRenderers.kt       ← OpenGL: camera background + 3D dots
 ├── lib/                         ← ALL the Dart/Flutter code
 │   ├── main.dart                ← entry point, starts the app
 │   ├── theme/app_theme.dart     ← colors and dark theme
@@ -41,6 +47,7 @@ wifi_heatmap/
 │   ├── services/                ← code that talks to the phone
 │   │   ├── wifi_service.dart    ← polls Kotlin every second for the signal
 │   │   ├── permission_service.dart ← asks for location permission
+│   │   ├── ar_service.dart      ← opens AR mode, turns the walk into a map
 │   │   ├── storage_service.dart ← saves/loads surveys as JSON files
 │   │   └── export_service.dart  ← makes the PNG and opens the share sheet
 │   ├── heatmap/                 ← the math and drawing
@@ -50,6 +57,7 @@ wifi_heatmap/
 │   ├── screens/                 ← full pages
 │   │   ├── home_screen.dart     ← gauge + live details + start buttons
 │   │   ├── survey_screen.dart   ← the map you tap on
+│   │   ├── survey_3d_screen.dart← rotatable 3D view
 │   │   └── saved_surveys_screen.dart
 │   ├── widgets/                 ← reusable UI pieces (gauge, cards, map...)
 │   └── utils/                   ← small helpers (dBm→%, channel numbers, dates)
@@ -155,6 +163,17 @@ Android phone to install it. You may need to allow "Install unknown apps".
 4. Walk to a spot and **stand still for 2–3 seconds** so the reading settles. Then **tap where you are** on the map.
 5. Repeat around the space. Corners, the far side of walls and the rooms you care about matter most. 10–30 points usually give a good map.
 6. Use **Tune** to adjust the heatmap, **Export** to share it as an image, and **Undo** or long-press to remove a mistake.
+
+### AR walk mode (recommended)
+
+1. Tap **New heatmap survey → Walk with camera (AR)**. The first time, Android may ask to install **Google Play Services for AR**. Allow it.
+2. Allow the **camera**. It's used only to track where the phone is, and no photos or video are saved.
+3. Hold the phone upright with the camera pointing ahead and slightly down. Move it gently side to side until the screen shows **"Tracking ✓"**.
+4. Walk **slowly** through every room. A colored dot drops on the floor every half meter. The color shows the signal at that spot.
+5. Tap **Finish**. The app builds the map automatically: a 1 m grid, the detected floor area, your walking route (it starts at the purple dot), and the heatmap.
+6. Tap **3D** to see the result as a rotatable 3D scene.
+
+AR needs light and some visual detail. Blank white walls or dark rooms make tracking pause, and the hint at the top tells you why.
 
 **Tips**
 

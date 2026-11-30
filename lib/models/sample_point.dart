@@ -10,10 +10,14 @@ class SamplePoint {
     required this.rssi,
     required this.time,
     this.ssid,
+    this.height,
   });
 
   final double x;
   final double y;
+
+  /// AR walk mode only: how high the phone was above the floor (meters).
+  final double? height;
 
   /// Signal strength at this spot, in dBm.
   final int rssi;
@@ -28,6 +32,7 @@ class SamplePoint {
         'rssi': rssi,
         'ssid': ssid,
         'time': time.toIso8601String(),
+        if (height != null) 'height': height,
       };
 
   factory SamplePoint.fromJson(Map<String, dynamic> json) => SamplePoint(
@@ -35,6 +40,7 @@ class SamplePoint {
         y: (json['y'] as num).toDouble(),
         rssi: (json['rssi'] as num).toInt(),
         ssid: json['ssid'] as String?,
+        height: (json['height'] as num?)?.toDouble(),
         time: DateTime.tryParse(json['time'] as String? ?? '') ?? DateTime.now(),
       );
 }

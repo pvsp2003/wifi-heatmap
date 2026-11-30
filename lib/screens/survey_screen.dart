@@ -15,6 +15,7 @@ import '../widgets/dialogs.dart';
 import '../widgets/floor_plan_view.dart';
 import '../widgets/heatmap_legend.dart';
 import '../widgets/live_signal_bar.dart';
+import 'survey_3d_screen.dart';
 
 /// The main mapping screen.
 ///
@@ -207,6 +208,12 @@ class _SurveyScreenState extends State<SurveyScreen>
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  void _open3D() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => Survey3DScreen(survey: _survey)),
+    );
   }
 
   void _openSettings() {
@@ -407,8 +414,8 @@ class _SurveyScreenState extends State<SurveyScreen>
                   const HeatmapLegend(),
                   const SizedBox(height: 12),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
+                      for (final button in [
                       _ToolButton(
                         icon: Icons.blur_on,
                         label: 'Heatmap',
@@ -432,10 +439,22 @@ class _SurveyScreenState extends State<SurveyScreen>
                         onTap: _openSettings,
                       ),
                       _ToolButton(
+                        icon: Icons.view_in_ar,
+                        label: '3D',
+                        onTap: count == 0 ? null : _open3D,
+                      ),
+                      _ToolButton(
                         icon: Icons.ios_share,
                         label: 'Export',
                         onTap: count == 0 || _busy ? null : _export,
                       ),
+                      ])
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 3),
+                            child: button,
+                          ),
+                        ),
                     ],
                   ),
                 ],
@@ -502,7 +521,6 @@ class _ToolButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 250),
-          width: 62,
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),

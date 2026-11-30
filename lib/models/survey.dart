@@ -7,6 +7,10 @@ enum FloorPlanType {
 
   /// A plain blank grid to walk around.
   grid,
+
+  /// Built automatically by AR walk mode (camera tracking): the map is the
+  /// floor ARCore detected plus the route you walked, in real meters.
+  ar,
 }
 
 /// Tunable knobs for how the heatmap is drawn.
@@ -65,6 +69,10 @@ class Survey {
     this.gridRows = 10,
     List<SamplePoint>? points,
     this.settings = const HeatmapSettings(),
+    this.widthMeters,
+    this.depthMeters,
+    this.arPath = const [],
+    this.arFloors = const [],
   }) : points = points ?? [];
 
   /// Creates a new survey that uses a blank grid.
@@ -102,6 +110,18 @@ class Survey {
   final DateTime createdAt;
   DateTime updatedAt;
 
+  // ---- AR walk mode only ----
+
+  /// Real size of the mapped area in meters (null for image/grid plans).
+  final double? widthMeters;
+  final double? depthMeters;
+
+  /// The route walked, as normalized x0, y0, x1, y1, ... (0..1).
+  final List<double> arPath;
+
+  /// Floor outlines ARCore detected, each as normalized x0, y0, x1, y1, ...
+  final List<List<double>> arFloors;
+
   /// Average signal over all points, or null if there are none.
   double? get averageRssi => points.isEmpty
       ? null
@@ -120,9 +140,22 @@ class Survey {
         'settings': settings.toJson(),
         'createdAt': createdAt.toIso8601String(),
         'updatedAt': updatedAt.toIso8601String(),
+        if (widthMeters != null) 'widthMeters': widthMeters,
+        if (depthMeters != null) 'depthMeters': depthMeters,
+        if (arPath.isNotEmpty) 'arPath': arPath,
+        if (arFloors.isNotEmpty) 'arFloors': arFloors,
       };
 
+  static List<double> _doubles(Object? list) =>
+      [for (final n in (list as List?) ?? const []) (n as num).toDouble()];
+
   factory Survey.fromJson(Map<String, dynamic> json) => Survey(
+        widthMeters: (json['widthMeters'] as num?)?.toDouble(),
+        depthMeters: (json['depthMeters'] as num?)?.toDouble(),
+        arPath: _doubles(json['arPath']),
+        arFloors: [
+          for (final f in (json['arFloors'] as List?) ?? const []) _doubles(f)
+        ],
         id: json['id'] as String,
         name: json['name'] as String? ?? 'Untitled',
         type: FloorPlanType.values.byName(json['type'] as String? ?? 'grid'),
