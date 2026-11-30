@@ -64,7 +64,20 @@ class _SurveyScreenState extends State<SurveyScreen>
     super.initState();
     _loadImage();
     _renderHeatmap();
-    _router = RouterLocator.locate(_survey);
+    _updateRouter();
+    // An AR walk arrives already full of points — save it straight away so
+    // nothing is lost even if the app is closed right after.
+    if (widget.isNew && _survey.points.isNotEmpty) _save();
+  }
+
+  int _routerGeneration = 0;
+
+  /// Re-estimates the router position in the background.
+  Future<void> _updateRouter() async {
+    final generation = ++_routerGeneration;
+    final estimate = await RouterLocator.locateAsync(_survey);
+    if (!mounted || generation != _routerGeneration) return;
+    setState(() => _router = estimate);
   }
 
   @override
@@ -123,7 +136,7 @@ class _SurveyScreenState extends State<SurveyScreen>
   /// Call after any change to the points: redraw + auto-save.
   void _changed() {
     _renderHeatmap();
-    setState(() => _router = RouterLocator.locate(_survey));
+    _updateRouter();
     _save();
   }
 

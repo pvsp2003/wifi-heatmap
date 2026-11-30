@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -41,11 +42,17 @@ class _Survey3DScreenState extends State<Survey3DScreen>
   bool _autoSpin = true;
   bool _showWalls = true;
   late final Ticker _ticker;
-  late final List<_FloorCell> _cells = _buildFloorCells(widget.survey);
+
+  /// Floor heatmap squares — computed in the background, empty until ready.
+  List<_FloorCell> _cells = const [];
 
   @override
   void initState() {
     super.initState();
+    final survey = widget.survey;
+    Isolate.run(() => _buildFloorCells(survey)).then((cells) {
+      if (mounted) setState(() => _cells = cells);
+    });
     // Called every frame; used for the gentle auto-spin.
     _ticker = createTicker((_) {
       if (_autoSpin) setState(() => _yaw += 0.003);
@@ -416,5 +423,6 @@ class _ScenePainter extends CustomPainter {
       old.pitch != pitch ||
       old.zoom != zoom ||
       old.showWalls != showWalls ||
+      old.cells != cells ||
       old.survey != survey;
 }

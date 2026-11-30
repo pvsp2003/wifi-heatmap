@@ -16,13 +16,20 @@ class ReportScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final report = CoverageReport.build(survey);
     return Scaffold(
       appBar: AppBar(
         backgroundColor: AppTheme.background,
         title: const Text('Coverage report'),
       ),
-      body: report == null
+      // The analysis runs in the background; show a spinner meanwhile.
+      body: FutureBuilder<CoverageReport?>(
+        future: CoverageReport.buildAsync(survey),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final report = snapshot.data;
+          return report == null
           ? const Center(child: Text('Record some points first.'))
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -41,7 +48,9 @@ class ReportScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 for (final tip in report.tips) _TipRow(tip: tip),
               ],
-            ),
+            );
+        },
+      ),
     );
   }
 }

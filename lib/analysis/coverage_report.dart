@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:math' as math;
 
 import '../heatmap/idw_interpolator.dart';
@@ -65,6 +66,10 @@ class CoverageReport {
 
   /// Share of the area that's "good or better" — the headline number.
   double get usableShare => (share[SignalTier.excellent] ?? 0) + (share[SignalTier.good] ?? 0);
+
+  /// Same as [build], but on a background isolate so the UI never freezes.
+  static Future<CoverageReport?> buildAsync(Survey survey) =>
+      Isolate.run(() => build(survey));
 
   static CoverageReport? build(Survey survey) {
     final points = survey.points;

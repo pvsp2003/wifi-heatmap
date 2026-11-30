@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:math' as math;
 
 import '../models/survey.dart';
@@ -49,9 +50,23 @@ class RouterLocator {
   /// Need at least this many points to try.
   static const int minPoints = 5;
 
+  static final double _invLn10 = 1 / math.ln10;
+
+  /// Same as [locate], but on a background isolate so the UI never freezes.
+  static Future<RouterEstimate?> locateAsync(Survey survey) {
+    if (survey.points.length < minPoints) return Future.value(null);
+    return Isolate.run(() => locate(survey));
+  }
+
+  /// More points than this are evenly thinned out — the fit is just as good
+  /// and it stays fast even for a long AR walk.
+  static const int _maxPointsForFit = 150;
+
   static RouterEstimate? locate(Survey survey) {
-    final points = survey.points;
-    if (points.length < minPoints) return null;
+    final all = survey.points;
+    if (all.length < minPoints) return null;
+    final step = (all.length / _maxPointsForFit).ceil();
+    final points = step <= 1 ? all : [for (var i = 0; i < all.length; i += step) all[i]];
 
     // Work in meters (or "virtual meters" for image/grid plans).
     final w = survey.widthMeters ?? (survey.aspectRatio >= 1 ? 10.0 : 10.0 * survey.aspectRatio);
@@ -70,7 +85,7 @@ class RouterLocator {
             best.y + cellY, 20) ??
         best;
 
-    final rms = math.sqrt(best.sse / points.length);
+    final rms = math.sqrt(math.max(0.0, best.sse) / points.length);
     final range = rssi.reduce(math.max) - rssi.reduce(math.min);
     final confidence = (rms < 4 && range >= 12 && points.length >= 10)
         ? EstimateConfidence.high
@@ -92,6 +107,10 @@ class RouterLocator {
       double x0, double x1, double y0, double y1, int steps) {
     _Fit? best;
     final count = xs.length;
+    var syy = 0.0; // Σ rssi² — the same for every candidate
+    for (final v in rssi) {
+      syy += v * v;
+    }
     for (var i = 0; i <= steps; i++) {
       final cx = x0 + (x1 - x0) * i / steps;
       for (var j = 0; j <= steps; j++) {
@@ -99,11 +118,11 @@ class RouterLocator {
 
         // Straight-line fit:  rssi = a + b · log10(distance)
         var sx = 0.0, sy = 0.0, sxx = 0.0, sxy = 0.0;
-        final logs = List<double>.filled(count, 0);
         for (var k = 0; k < count; k++) {
-          final dist = math.max(0.5, math.sqrt(math.pow(xs[k] - cx, 2) + math.pow(ys[k] - cy, 2)));
-          final l = math.log(dist) / math.ln10;
-          logs[k] = l;
+          final dx = xs[k] - cx, dy = ys[k] - cy;
+          // log10(distance) = 0.5 · log10(distance²) — avoids a square root.
+          final d2 = math.max(0.25, dx * dx + dy * dy); // min distance 0.5 m
+          final l = 0.5 * math.log(d2) * _invLn10;
           sx += l;
           sy += rssi[k];
           sxx += l * l;
@@ -116,11 +135,9 @@ class RouterLocator {
         final n = -b / 10; // path-loss exponent
         if (n < 1.0 || n > 6.0) continue; // not physically sensible
 
-        var sse = 0.0;
-        for (var k = 0; k < count; k++) {
-          final e = rssi[k] - (a + b * logs[k]);
-          sse += e * e;
-        }
+        // Sum of squared errors, expanded so no second pass over the points
+        // is needed:  Σ(y - a - b·l)² = Σy² - 2aΣy - 2bΣly + n·a² + 2abΣl + b²Σl²
+        final sse = syy - 2 * a * sy - 2 * b * sxy + count * a * a + 2 * a * b * sx + b * b * sxx;
         if (best == null || sse < best.sse) best = _Fit(cx, cy, sse, n);
       }
     }

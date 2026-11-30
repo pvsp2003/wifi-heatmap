@@ -30,6 +30,12 @@ android {
         versionName = flutter.versionName
     }
 
+    // Skip the optional release "lint" scan: it crashes on a file inside the
+    // image_picker plugin (a bug in the lint tool, not in this app).
+    lint {
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
