@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../heatmap/heatmap_renderer.dart';
 import '../models/sample_point.dart';
+import '../analysis/router_locator.dart';
 import '../models/survey.dart';
 import '../services/export_service.dart';
 import '../services/storage_service.dart';
@@ -15,6 +16,7 @@ import '../widgets/dialogs.dart';
 import '../widgets/floor_plan_view.dart';
 import '../widgets/heatmap_legend.dart';
 import '../widgets/live_signal_bar.dart';
+import 'report_screen.dart';
 import 'survey_3d_screen.dart';
 
 /// The main mapping screen.
@@ -52,6 +54,9 @@ class _SurveyScreenState extends State<SurveyScreen>
   bool _busy = false;
   late bool _everSaved = !widget.isNew;
 
+  /// Where the router probably is (recomputed when points change).
+  RouterEstimate? _router;
+
   Survey get _survey => widget.survey;
 
   @override
@@ -59,6 +64,7 @@ class _SurveyScreenState extends State<SurveyScreen>
     super.initState();
     _loadImage();
     _renderHeatmap();
+    _router = RouterLocator.locate(_survey);
   }
 
   @override
@@ -117,6 +123,7 @@ class _SurveyScreenState extends State<SurveyScreen>
   /// Call after any change to the points: redraw + auto-save.
   void _changed() {
     _renderHeatmap();
+    setState(() => _router = RouterLocator.locate(_survey));
     _save();
   }
 
@@ -210,9 +217,16 @@ class _SurveyScreenState extends State<SurveyScreen>
     }
   }
 
+  void _openReport() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => ReportScreen(survey: _survey)),
+    );
+  }
+
   void _open3D() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => Survey3DScreen(survey: _survey)),
+      MaterialPageRoute(
+          builder: (_) => Survey3DScreen(survey: _survey, router: _router)),
     );
   }
 
@@ -238,7 +252,7 @@ class _SurveyScreenState extends State<SurveyScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text('Heatmap settings',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),
                   _SliderRow(
                     label: 'Opacity',
@@ -320,7 +334,7 @@ class _SurveyScreenState extends State<SurveyScreen>
                 Text(_survey.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
                 Text('$count sample${count == 1 ? '' : 's'} · tap name to rename',
                     style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
               ],
@@ -332,6 +346,11 @@ class _SurveyScreenState extends State<SurveyScreen>
             tooltip: 'Save',
             icon: const Icon(Icons.save_outlined),
             onPressed: () => _save(showMessage: true),
+          ),
+          IconButton(
+            tooltip: 'Export image',
+            icon: const Icon(Icons.ios_share),
+            onPressed: count == 0 || _busy ? null : _export,
           ),
           PopupMenuButton<String>(
             color: AppTheme.surfaceHigh,
@@ -382,6 +401,8 @@ class _SurveyScreenState extends State<SurveyScreen>
                               heatmap: _heatmap,
                               showHeatmap: _showHeatmap,
                               showPoints: _showPoints,
+                              router: _router,
+                              showRouter: _showPoints,
                               pulse: _pulse,
                               onTapPosition: _recordAt,
                               onLongPressPoint: _deletePoint,
@@ -444,9 +465,9 @@ class _SurveyScreenState extends State<SurveyScreen>
                         onTap: count == 0 ? null : _open3D,
                       ),
                       _ToolButton(
-                        icon: Icons.ios_share,
-                        label: 'Export',
-                        onTap: count == 0 || _busy ? null : _export,
+                        icon: Icons.assessment_outlined,
+                        label: 'Report',
+                        onTap: count == 0 ? null : _openReport,
                       ),
                       ])
                         Expanded(
@@ -481,7 +502,7 @@ class _HintChip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
         color: AppTheme.surfaceHigh.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppTheme.accent.withValues(alpha: 0.4)),
       ),
       child: Row(
@@ -518,12 +539,12 @@ class _ToolButton extends StatelessWidget {
       opacity: enabled ? 1 : 0.35,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(10),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 250),
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(10),
             color: active ? AppTheme.accent.withValues(alpha: 0.14) : Colors.transparent,
             border: Border.all(
               color: active

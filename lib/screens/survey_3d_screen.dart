@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../analysis/router_locator.dart';
 import '../heatmap/heatmap_colors.dart';
 import '../heatmap/idw_interpolator.dart';
 import '../models/survey.dart';
@@ -12,17 +13,20 @@ import '../widgets/heatmap_legend.dart';
 
 /// A rotatable 3D view of a survey:
 ///   • the floor is colored with the interpolated heatmap
-///   • every measurement is a glowing pillar — taller = stronger signal
-///   • AR surveys also show the detected floor outline and walked route
+///   • walls detected in AR mode stand up around it (a 3D room model)
+///   • every measurement is a pillar — taller = stronger signal
+///   • the estimated router position is an orange pole
 ///
 /// Drag to rotate, pinch to zoom. It slowly spins on its own until touched.
 ///
 /// No 3D engine is used: each 3D point is projected onto the screen with a
-/// little perspective math (see [_Camera3D.project]) and drawn with Canvas.
+/// little perspective math (see [_Camera3D.project]) and drawn with Canvas,
+/// far things first so near things cover them ("painter's algorithm").
 class Survey3DScreen extends StatefulWidget {
-  const Survey3DScreen({super.key, required this.survey});
+  const Survey3DScreen({super.key, required this.survey, this.router});
 
   final Survey survey;
+  final RouterEstimate? router;
 
   @override
   State<Survey3DScreen> createState() => _Survey3DScreenState();
@@ -31,10 +35,11 @@ class Survey3DScreen extends StatefulWidget {
 class _Survey3DScreenState extends State<Survey3DScreen>
     with SingleTickerProviderStateMixin {
   double _yaw = -0.7; // rotation around the vertical axis (radians)
-  double _pitch = 0.8; // how far we look down (radians)
+  double _pitch = 0.75; // how far we look down (radians)
   double _zoom = 1.0;
   double _zoomAtGestureStart = 1.0;
   bool _autoSpin = true;
+  bool _showWalls = true;
   late final Ticker _ticker;
   late final List<_FloorCell> _cells = _buildFloorCells(widget.survey);
 
@@ -43,7 +48,7 @@ class _Survey3DScreenState extends State<Survey3DScreen>
     super.initState();
     // Called every frame; used for the gentle auto-spin.
     _ticker = createTicker((_) {
-      if (_autoSpin) setState(() => _yaw += 0.004);
+      if (_autoSpin) setState(() => _yaw += 0.003);
     })
       ..start();
   }
@@ -57,14 +62,21 @@ class _Survey3DScreenState extends State<Survey3DScreen>
   @override
   Widget build(BuildContext context) {
     final s = widget.survey;
+    final hasWalls = s.arWalls.isNotEmpty;
     return Scaffold(
       appBar: AppBar(
         backgroundColor: AppTheme.background,
         title: Text('3D · ${s.name}', maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          if (hasWalls)
+            IconButton(
+              tooltip: _showWalls ? 'Hide walls' : 'Show walls',
+              icon: Icon(_showWalls ? Icons.fence : Icons.fence_outlined),
+              onPressed: () => setState(() => _showWalls = !_showWalls),
+            ),
           IconButton(
             tooltip: _autoSpin ? 'Stop spinning' : 'Auto-spin',
-            icon: Icon(_autoSpin ? Icons.pause_circle_outline : Icons.threesixty),
+            icon: Icon(_autoSpin ? Icons.pause : Icons.threesixty),
             onPressed: () => setState(() => _autoSpin = !_autoSpin),
           ),
         ],
@@ -87,6 +99,8 @@ class _Survey3DScreenState extends State<Survey3DScreen>
                 painter: _ScenePainter(
                   survey: s,
                   cells: _cells,
+                  router: widget.router,
+                  showWalls: _showWalls,
                   yaw: _yaw,
                   pitch: _pitch,
                   zoom: _zoom,
@@ -98,11 +112,12 @@ class _Survey3DScreenState extends State<Survey3DScreen>
             padding: EdgeInsets.fromLTRB(16, 0, 16, 6),
             child: HeatmapLegend(),
           ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: Text(
-              'Drag to rotate · pinch to zoom · taller pillar = stronger signal',
-              style: TextStyle(color: AppTheme.textMuted, fontSize: 12),
+              'Drag to rotate · pinch to zoom · taller pillar = stronger signal'
+              '${widget.router != null ? ' · orange pole = estimated router' : ''}',
+              style: const TextStyle(color: AppTheme.textMuted, fontSize: 12),
             ),
           ),
         ],
@@ -160,7 +175,7 @@ List<_FloorCell> _buildFloorCells(Survey s) {
         j / rows,
         (i + 1) / cols,
         (j + 1) / rows,
-        HeatmapColors.forRssi(r.value).withValues(alpha: 0.75 * fade),
+        HeatmapColors.forRssi(r.value).withValues(alpha: 0.8 * fade),
       ));
     }
   }
@@ -186,7 +201,7 @@ class _Camera3D {
     required this.pitch,
     required double sceneSize,
     required double zoom,
-  })  : center = Offset(size.width / 2, size.height * 0.55),
+  })  : center = Offset(size.width / 2, size.height * 0.58),
         focal = size.shortestSide * 1.15,
         distance = sceneSize * 1.5 / zoom;
 
@@ -214,10 +229,20 @@ class _Camera3D {
   }
 }
 
+/// Something upright to draw (wall, pillar, router), with its distance so we
+/// can sort far → near.
+class _Drawable {
+  const _Drawable(this.depth, this.draw);
+  final double depth;
+  final void Function(Canvas canvas) draw;
+}
+
 class _ScenePainter extends CustomPainter {
   _ScenePainter({
     required this.survey,
     required this.cells,
+    required this.router,
+    required this.showWalls,
     required this.yaw,
     required this.pitch,
     required this.zoom,
@@ -225,7 +250,17 @@ class _ScenePainter extends CustomPainter {
 
   final Survey survey;
   final List<_FloorCell> cells;
+  final RouterEstimate? router;
+  final bool showWalls;
   final double yaw, pitch, zoom;
+
+  Path _polygon(List<_Projected> pts) {
+    final p = Path()..moveTo(pts.first.offset.dx, pts.first.offset.dy);
+    for (final q in pts.skip(1)) {
+      p.lineTo(q.offset.dx, q.offset.dy);
+    }
+    return p..close();
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -240,60 +275,35 @@ class _ScenePainter extends CustomPainter {
     );
 
     // Normalized (0..1) floor position → projected screen point.
-    _Projected floor(double nx, double ny, [double height = 0]) =>
+    _Projected at(double nx, double ny, [double height = 0]) =>
         cam.project(nx * w - w / 2, height, ny * d - d / 2);
 
-    Path polygon(List<_Projected> pts) {
-      final p = Path()..moveTo(pts.first.offset.dx, pts.first.offset.dy);
-      for (final q in pts.skip(1)) {
-        p.lineTo(q.offset.dx, q.offset.dy);
-      }
-      return p..close();
-    }
+    // ---- Flat things on the floor (drawn first) ----
 
-    // 1. Floor base + outline.
-    final corners = [floor(0, 0), floor(1, 0), floor(1, 1), floor(0, 1)];
-    canvas.drawPath(polygon(corners), Paint()..color = const Color(0xFF0E1822));
+    final corners = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)];
+    canvas.drawPath(_polygon(corners), Paint()..color = const Color(0xFF141414));
     canvas.drawPath(
-      polygon(corners),
+      _polygon(corners),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
-        ..color = AppTheme.accent.withValues(alpha: 0.4),
+        ..strokeWidth = 1
+        ..color = AppTheme.gridline,
     );
 
-    // 2. Heatmap on the floor.
     final cellPaint = Paint()..isAntiAlias = false;
     for (final c in cells) {
       cellPaint.color = c.color;
       canvas.drawPath(
-        polygon([
-          floor(c.x0, c.y0),
-          floor(c.x1, c.y0),
-          floor(c.x1, c.y1),
-          floor(c.x0, c.y1),
-        ]),
+        _polygon([at(c.x0, c.y0), at(c.x1, c.y0), at(c.x1, c.y1), at(c.x0, c.y1)]),
         cellPaint,
       );
     }
 
-    // 3. AR extras: detected floor outline + walked route.
-    final outline = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = Colors.white.withValues(alpha: 0.25);
-    for (final f in survey.arFloors) {
-      if (f.length < 6) continue;
-      canvas.drawPath(
-        polygon([for (var i = 0; i + 1 < f.length; i += 2) floor(f[i], f[i + 1])]),
-        outline,
-      );
-    }
     final route = survey.arPath;
     if (route.length >= 4) {
       final p = Path();
       for (var i = 0; i + 1 < route.length; i += 2) {
-        final o = floor(route[i], route[i + 1], 0.01).offset;
+        final o = at(route[i], route[i + 1], 0.01).offset;
         if (i == 0) {
           p.moveTo(o.dx, o.dy);
         } else {
@@ -304,71 +314,107 @@ class _ScenePainter extends CustomPainter {
         p,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5
-          ..color = Colors.white.withValues(alpha: 0.5),
+          ..strokeWidth = 1.2
+          ..color = Colors.white.withValues(alpha: 0.4),
       );
     }
 
-    // 4. Signal pillars, drawn far → near so near ones overlap correctly.
-    final maxBar = 0.3 * math.max(w, d);
-    final pillars = [
-      for (final p in survey.points)
-        (
-          base: floor(p.x, p.y),
-          top: floor(p.x, p.y, 0.05 + maxBar * SignalUtils.rssiToQuality(p.rssi) / 100),
-          color: HeatmapColors.forRssi(p.rssi.toDouble()),
-          rssi: p.rssi,
-        )
-    ]..sort((a, b) => b.base.depth.compareTo(a.base.depth));
+    // ---- Upright things, sorted far → near ----
 
-    final showLabels = pillars.length <= 40;
-    for (final p in pillars) {
-      final thickness = (0.12 * cam.focal / p.base.depth).clamp(2.0, 14.0).toDouble();
-      // Glow
-      canvas.drawLine(
-        p.base.offset,
-        p.top.offset,
-        Paint()
-          ..strokeWidth = thickness * 2.2
-          ..strokeCap = StrokeCap.round
-          ..color = p.color.withValues(alpha: 0.18)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, thickness),
-      );
-      // Pillar with a fade from dark (bottom) to bright (top).
-      canvas.drawLine(
-        p.base.offset,
-        p.top.offset,
-        Paint()
-          ..strokeWidth = thickness
-          ..strokeCap = StrokeCap.round
-          ..shader = LinearGradient(
-            begin: Alignment.bottomCenter,
-            end: Alignment.topCenter,
-            colors: [p.color.withValues(alpha: 0.35), p.color],
-          ).createShader(Rect.fromPoints(p.base.offset, p.top.offset)),
-      );
-      canvas.drawCircle(p.top.offset, thickness * 0.7, Paint()..color = Colors.white);
-      canvas.drawCircle(p.top.offset, thickness * 0.45, Paint()..color = p.color);
+    final items = <_Drawable>[];
+    final hasWalls = showWalls && survey.arWalls.isNotEmpty;
+    final wallH = Survey.wallHeightMeters;
+    // Keep pillars shorter than walls so the room reads correctly.
+    final maxBar = hasWalls ? wallH * 0.8 : 0.3 * math.max(w, d);
 
-      if (showLabels) {
-        final tp = TextPainter(
-          text: TextSpan(
-            text: '${p.rssi}',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              shadows: [Shadow(color: Colors.black, blurRadius: 3)],
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        tp.paint(canvas, p.top.offset - Offset(tp.width / 2, thickness + tp.height + 2));
+    // Walls: translucent panels with a solid top edge.
+    if (hasWalls) {
+      for (final wall in survey.arWalls) {
+        if (wall.length != 4) continue;
+        final b0 = at(wall[0], wall[1]), b1 = at(wall[2], wall[3]);
+        final t0 = at(wall[0], wall[1], wallH), t1 = at(wall[2], wall[3], wallH);
+        final depth = (b0.depth + b1.depth + t0.depth + t1.depth) / 4;
+        items.add(_Drawable(depth, (canvas) {
+          final panel = _polygon([b0, b1, t1, t0]);
+          canvas.drawPath(panel, Paint()..color = const Color(0xFFD9D9D9).withValues(alpha: 0.16));
+          canvas.drawPath(
+            panel,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1
+              ..color = const Color(0xFFD9D9D9).withValues(alpha: 0.5),
+          );
+          canvas.drawLine(
+            t0.offset,
+            t1.offset,
+            Paint()
+              ..strokeWidth = 2
+              ..color = const Color(0xFFEFEFEF),
+          );
+        }));
       }
+    }
+
+    // Signal pillars.
+    final showLabels = survey.points.length <= 40;
+    for (final p in survey.points) {
+      final base = at(p.x, p.y);
+      final top = at(p.x, p.y, 0.05 + maxBar * SignalUtils.rssiToQuality(p.rssi) / 100);
+      final color = HeatmapColors.forRssi(p.rssi.toDouble());
+      final rssi = p.rssi;
+      items.add(_Drawable(base.depth, (canvas) {
+        final thickness = (0.1 * cam.focal / base.depth).clamp(2.0, 12.0).toDouble();
+        canvas.drawLine(
+          base.offset,
+          top.offset,
+          Paint()
+            ..strokeWidth = thickness
+            ..color = color,
+        );
+        if (showLabels) {
+          final tp = TextPainter(
+            text: TextSpan(
+              text: '$rssi',
+              style: const TextStyle(
+                color: AppTheme.textPrimary,
+                fontSize: 10,
+                shadows: [Shadow(color: Colors.black, blurRadius: 2)],
+              ),
+            ),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          tp.paint(canvas, top.offset - Offset(tp.width / 2, tp.height + 3));
+        }
+      }));
+    }
+
+    // Router pole.
+    final r = router;
+    if (r != null) {
+      final base = at(r.x, r.y);
+      final top = at(r.x, r.y, hasWalls ? wallH * 0.9 : maxBar * 1.1);
+      items.add(_Drawable(base.depth, (canvas) {
+        final paint = Paint()
+          ..strokeWidth = 2
+          ..color = AppTheme.accent2;
+        canvas.drawLine(base.offset, top.offset, paint);
+        canvas.drawCircle(base.offset, 4, paint);
+        canvas.drawCircle(top.offset, 9, Paint()..color = const Color(0xFF0B0B0B));
+        canvas.drawCircle(top.offset, 7, Paint()..color = AppTheme.accent2);
+      }));
+    }
+
+    items.sort((a, b) => b.depth.compareTo(a.depth));
+    for (final item in items) {
+      item.draw(canvas);
     }
   }
 
   @override
   bool shouldRepaint(_ScenePainter old) =>
-      old.yaw != yaw || old.pitch != pitch || old.zoom != zoom || old.survey != survey;
+      old.yaw != yaw ||
+      old.pitch != pitch ||
+      old.zoom != zoom ||
+      old.showWalls != showWalls ||
+      old.survey != survey;
 }

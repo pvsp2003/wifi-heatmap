@@ -73,6 +73,7 @@ class Survey {
     this.depthMeters,
     this.arPath = const [],
     this.arFloors = const [],
+    this.arWalls = const [],
   }) : points = points ?? [];
 
   /// Creates a new survey that uses a blank grid.
@@ -122,6 +123,12 @@ class Survey {
   /// Floor outlines ARCore detected, each as normalized x0, y0, x1, y1, ...
   final List<List<double>> arFloors;
 
+  /// Walls ARCore detected, each a normalized segment [x0, y0, x1, y1].
+  final List<List<double>> arWalls;
+
+  /// Height used to draw walls in 3D (meters).
+  static const double wallHeightMeters = 2.5;
+
   /// Average signal over all points, or null if there are none.
   double? get averageRssi => points.isEmpty
       ? null
@@ -144,6 +151,7 @@ class Survey {
         if (depthMeters != null) 'depthMeters': depthMeters,
         if (arPath.isNotEmpty) 'arPath': arPath,
         if (arFloors.isNotEmpty) 'arFloors': arFloors,
+        if (arWalls.isNotEmpty) 'arWalls': arWalls,
       };
 
   static List<double> _doubles(Object? list) =>
@@ -155,6 +163,9 @@ class Survey {
         arPath: _doubles(json['arPath']),
         arFloors: [
           for (final f in (json['arFloors'] as List?) ?? const []) _doubles(f)
+        ],
+        arWalls: [
+          for (final w in (json['arWalls'] as List?) ?? const []) _doubles(w)
         ],
         id: json['id'] as String,
         name: json['name'] as String? ?? 'Untitled',

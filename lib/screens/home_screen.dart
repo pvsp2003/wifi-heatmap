@@ -199,9 +199,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(56),
                         textStyle: const TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.w700),
+                            fontSize: 16, fontWeight: FontWeight.w600),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16)),
+                            borderRadius: BorderRadius.circular(10)),
                       ),
                     ),
                   ),
@@ -217,7 +217,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         side: BorderSide(
                             color: AppTheme.accent.withValues(alpha: 0.4)),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16)),
+                            borderRadius: BorderRadius.circular(10)),
                       ),
                     ),
                   ),
@@ -240,31 +240,14 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            gradient: const LinearGradient(
-              colors: [AppTheme.accent, AppTheme.accent2],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            boxShadow: [
-              BoxShadow(color: AppTheme.accent.withValues(alpha: 0.4), blurRadius: 16),
-            ],
-          ),
-          child: const Icon(Icons.wifi_tethering, color: Colors.black),
-        ),
-        const SizedBox(width: 12),
         const Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('WiFi Heatmap',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-              Text('Live signal & coverage mapper',
-                  style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5)),
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+              Text('Signal survey',
+                  style: TextStyle(color: AppTheme.textMuted, fontSize: 13)),
             ],
           ),
         ),
@@ -296,7 +279,7 @@ class _NewSurveySheet extends StatelessWidget {
                 ),
                 child: const Text('NEW',
                     style: TextStyle(
-                        color: AppTheme.accent, fontSize: 11, fontWeight: FontWeight.w700)),
+                        color: AppTheme.accent, fontSize: 11, fontWeight: FontWeight.w600)),
               )
             : null,
         leading: Container(
@@ -323,7 +306,7 @@ class _NewSurveySheet extends StatelessWidget {
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
               child: Text('Choose a floor plan',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
             ),
             option(_FloorPlanSource.ar, Icons.view_in_ar,
                 'Walk with camera (AR)', 'No map needed: it tracks you and maps as you walk',

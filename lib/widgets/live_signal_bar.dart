@@ -40,7 +40,7 @@ class LiveSignalBar extends StatelessWidget {
                 child: Text(
                   rssi == null ? '-- dBm' : '$rssi dBm',
                   style: TextStyle(
-                      color: color, fontWeight: FontWeight.w800, fontSize: 17),
+                      color: AppTheme.textPrimary, fontWeight: FontWeight.w600, fontSize: 17),
                 ),
               ),
               Expanded(
@@ -58,7 +58,7 @@ class LiveSignalBar extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 10),
-              Text('$quality%', style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text('$quality%', style: const TextStyle(fontWeight: FontWeight.w600)),
             ],
           ),
         );

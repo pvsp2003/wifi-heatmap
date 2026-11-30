@@ -126,7 +126,7 @@ class _Banner extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: info.color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: info.color.withValues(alpha: 0.4)),
       ),
       child: Row(
@@ -137,7 +137,7 @@ class _Banner extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(info.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(info.title, style: const TextStyle(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 2),
                 Text(info.message,
                     style: const TextStyle(color: AppTheme.textMuted, fontSize: 12.5)),

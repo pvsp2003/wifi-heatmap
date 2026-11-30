@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
-/// A glowing horizontal bar that smoothly animates to [fraction] (0..1).
+import '../theme/app_theme.dart';
+
+/// A thin horizontal bar that smoothly animates to [fraction] (0..1).
 class QualityBar extends StatelessWidget {
   const QualityBar({
     super.key,
     required this.fraction,
     required this.color,
-    this.height = 10,
+    this.height = 6,
   });
 
   final double fraction;
@@ -18,32 +20,19 @@ class QualityBar extends StatelessWidget {
     final radius = BorderRadius.circular(height / 2);
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: fraction.clamp(0.0, 1.0).toDouble()),
-      duration: const Duration(milliseconds: 700),
+      duration: const Duration(milliseconds: 600),
       curve: Curves.easeOutCubic,
       builder: (context, value, _) => LayoutBuilder(
         builder: (context, constraints) => Stack(
           children: [
-            // Track
             Container(
               height: height,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.07),
-                borderRadius: radius,
-              ),
+              decoration: BoxDecoration(color: AppTheme.gridline, borderRadius: radius),
             ),
-            // Filled part
             Container(
               width: constraints.maxWidth * value,
               height: height,
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                gradient: LinearGradient(
-                  colors: [color.withValues(alpha: 0.55), color],
-                ),
-                boxShadow: [
-                  BoxShadow(color: color.withValues(alpha: 0.5), blurRadius: 10),
-                ],
-              ),
+              decoration: BoxDecoration(color: color, borderRadius: radius),
             ),
           ],
         ),

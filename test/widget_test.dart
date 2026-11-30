@@ -1,7 +1,11 @@
 // Unit tests for the math parts of the app. Run with:  flutter test
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wifi_heatmap/analysis/coverage_report.dart';
+import 'package:wifi_heatmap/analysis/router_locator.dart';
+import 'package:wifi_heatmap/models/sample_point.dart';
 import 'package:wifi_heatmap/models/survey.dart';
 import 'package:wifi_heatmap/services/ar_service.dart';
 import 'package:wifi_heatmap/heatmap/heatmap_colors.dart';
@@ -42,18 +46,26 @@ void main() {
       ],
       'path': [0.0, 0.0, 4.0, 0.0, 4.0, 2.0],
       'floors': [],
+      'walls': [
+        [0.0, -0.5, 4.0, -0.5],
+      ],
     }, name: 'test');
+
+    test('walls are kept and expand the map', () {
+      expect(survey.arWalls.length, 1);
+      // Wall at z = -0.5 pushes the top edge out: depth = 2.5 m + 1.5 m margin.
+      expect(survey.depthMeters, closeTo(4.0, 1e-9));
+    });
 
     test('size in meters includes the margin', () {
       expect(survey.widthMeters, closeTo(5.5, 1e-9)); // 4 m + 2 × 0.75
-      expect(survey.depthMeters, closeTo(3.5, 1e-9)); // 2 m + 2 × 0.75
-      expect(survey.aspectRatio, closeTo(5.5 / 3.5, 1e-9));
+      expect(survey.aspectRatio, closeTo(5.5 / 4.0, 1e-9));
     });
 
     test('positions are normalized to 0..1', () {
       final first = survey.points.first;
       expect(first.x, closeTo(0.75 / 5.5, 1e-9));
-      expect(first.y, closeTo(0.75 / 3.5, 1e-9));
+      expect(first.y, closeTo(1.25 / 4.0, 1e-9)); // 0.5 m wall offset + 0.75 m margin
       expect(first.height, 1.1);
       expect(survey.arPath.length, 6);
     });
@@ -65,6 +77,73 @@ void main() {
       expect(copy.widthMeters, survey.widthMeters);
       expect(copy.arPath, survey.arPath);
       expect(copy.points.last.height, 1.2);
+    });
+  });
+
+  group('Router finder', () {
+    // A fake 10 m × 6 m room with the router at (3 m, 2 m). Readings follow
+    // the path-loss formula exactly: rssi = -30 - 10·3·log10(distance).
+    Survey fakeSurvey({double noise = 0}) {
+      final points = <SamplePoint>[];
+      var k = 0;
+      for (var i = 0; i <= 8; i++) {
+        for (var j = 0; j <= 5; j++) {
+          final x = 0.5 + i * 9 / 8, y = 0.5 + j * 5 / 5;
+          final dist = math.max(0.5, math.sqrt(math.pow(x - 3, 2) + math.pow(y - 2, 2)));
+          final wobble = noise * ((k++ % 3) - 1); // deterministic ±noise
+          points.add(SamplePoint(
+            x: x / 10,
+            y: y / 6,
+            rssi: (-30 - 30 * math.log(dist) / math.ln10 + wobble).round(),
+            time: DateTime(2026),
+          ));
+        }
+      }
+      return Survey(
+        id: 't',
+        name: 't',
+        type: FloorPlanType.ar,
+        aspectRatio: 10 / 6,
+        widthMeters: 10,
+        depthMeters: 6,
+        points: points,
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      );
+    }
+
+    test('finds the router within 0.5 m on clean data', () {
+      final r = RouterLocator.locate(fakeSurvey())!;
+      expect((r.x * 10 - 3).abs(), lessThan(0.5));
+      expect((r.y * 6 - 2).abs(), lessThan(0.5));
+      expect(r.pathLossExponent, closeTo(3, 0.3));
+      expect(r.confidence, EstimateConfidence.high);
+    });
+
+    test('still close with noisy readings', () {
+      final r = RouterLocator.locate(fakeSurvey(noise: 3))!;
+      expect((r.x * 10 - 3).abs(), lessThan(1.0));
+      expect((r.y * 6 - 2).abs(), lessThan(1.0));
+    });
+
+    test('needs at least 5 points', () {
+      final s = fakeSurvey();
+      s.points.removeRange(4, s.points.length);
+      expect(RouterLocator.locate(s), isNull);
+    });
+
+    test('coverage report shares add up to 100%', () {
+      final report = CoverageReport.build(fakeSurvey())!;
+      final total = report.share.values.reduce((a, b) => a + b);
+      expect(total, closeTo(1, 1e-9));
+      expect(report.areaSquareMeters, isNotNull);
+      expect(report.tips, isNotEmpty);
+    });
+
+    test('region words', () {
+      expect(CoverageReport.describeRegion(0.1, 0.1), 'top-left of the map');
+      expect(CoverageReport.describeRegion(0.5, 0.9), 'bottom of the map');
+      expect(CoverageReport.describeRegion(0.5, 0.5), 'middle of the map');
     });
   });
 

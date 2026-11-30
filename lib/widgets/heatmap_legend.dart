@@ -15,7 +15,7 @@ class HeatmapLegend extends StatelessWidget {
         Row(
           children: [
             Text('Weak',
-                style: small.copyWith(color: HeatmapColors.colors.first)),
+                style: small),
             const SizedBox(width: 8),
             Expanded(
               child: Container(
@@ -31,7 +31,7 @@ class HeatmapLegend extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Text('Strong',
-                style: small.copyWith(color: HeatmapColors.colors.last)),
+                style: small),
           ],
         ),
         const SizedBox(height: 3),

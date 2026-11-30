@@ -68,6 +68,10 @@ class ArService {
     ];
     final path = doubles(data['path']);
     final floors = [for (final f in (data['floors'] as List?) ?? const []) doubles(f)];
+    final walls = [
+      for (final w in (data['walls'] as List?) ?? const [])
+        if ((w as List).length == 4) doubles(w)
+    ];
 
     // 1. Bounding box of everything (x = left/right, z = forward/back).
     var minX = double.infinity, maxX = -double.infinity;
@@ -85,7 +89,7 @@ class ArService {
     for (var i = 0; i + 1 < path.length; i += 2) {
       include(path[i], path[i + 1]);
     }
-    for (final poly in floors) {
+    for (final poly in [...floors, ...walls]) {
       for (var i = 0; i + 1 < poly.length; i += 2) {
         include(poly[i], poly[i + 1]);
       }
@@ -142,6 +146,7 @@ class ArService {
       depthMeters: depth,
       arPath: normalizePairs(path),
       arFloors: [for (final f in floors) normalizePairs(f)],
+      arWalls: [for (final w in walls) normalizePairs(w)],
       points: points,
       // Samples are dense (every 0.5 m), so a tighter spread looks best.
       settings: const HeatmapSettings(spread: 0.3),

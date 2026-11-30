@@ -62,7 +62,7 @@ class ExportService {
 
     // Title + subtitle
     _text(canvas, survey.name, Offset(pad, pad * 0.9), 20 * pr, Colors.white,
-        weight: FontWeight.w700, maxWidth: width - pad * 2);
+        weight: FontWeight.w600, maxWidth: width - pad * 2);
     _text(
         canvas,
         '${survey.points.length} samples · ${formatDate(survey.updatedAt)}',
@@ -91,9 +91,9 @@ class ExportService {
           center: true);
     }
     _text(canvas, 'Weak', Offset(pad, barRect.bottom + 22 * pr), 10 * pr,
-        HeatmapColors.colors.first);
+        AppTheme.textMuted);
     _text(canvas, 'Strong (dBm)', Offset(width - pad - 70 * pr, barRect.bottom + 22 * pr),
-        10 * pr, HeatmapColors.colors.last);
+        10 * pr, AppTheme.textMuted);
 
     final picture = recorder.endRecording();
     final image = await picture.toImage(width.ceil(), height.ceil());

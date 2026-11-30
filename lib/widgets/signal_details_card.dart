@@ -57,7 +57,7 @@ class SignalDetailsCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.w700),
+                            fontSize: 18, fontWeight: FontWeight.w600),
                       ),
                     ),
                   ],
@@ -72,10 +72,9 @@ class SignalDetailsCard extends StatelessWidget {
               const Spacer(),
               Text(
                 connected ? '$quality%  ·  $rssi dBm' : '--',
-                style: TextStyle(
-                  color: color,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                style: const TextStyle(
+                  color: AppTheme.textPrimary,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],

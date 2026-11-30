@@ -117,9 +117,6 @@ class _PulsingDotState extends State<PulsingDot>
                 decoration: BoxDecoration(
                   color: widget.color,
                   shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(color: widget.color.withValues(alpha: 0.6), blurRadius: 8),
-                  ],
                 ),
               ),
             ],

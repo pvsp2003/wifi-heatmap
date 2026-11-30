@@ -15,7 +15,7 @@ class GridPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF0C141D));
+    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF141414));
 
     final cellW = size.width / columns;
     final cellH = size.height / rows;
@@ -59,6 +59,7 @@ class ArPlanPainter extends CustomPainter {
     required this.depthMeters,
     required this.path,
     required this.floors,
+    this.walls = const [],
   });
 
   final double widthMeters;
@@ -67,6 +68,9 @@ class ArPlanPainter extends CustomPainter {
   /// Normalized x0, y0, x1, y1, ...
   final List<double> path;
   final List<List<double>> floors;
+
+  /// Normalized wall segments [x0, y0, x1, y1].
+  final List<List<double>> walls;
 
   Path _polyline(List<double> pts, Size size, {bool close = false}) {
     final p = Path();
@@ -84,7 +88,7 @@ class ArPlanPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF0C141D));
+    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF141414));
 
     // 1-meter grid lines; every 5 m brighter.
     final minor = Paint()
@@ -106,13 +110,27 @@ class ArPlanPainter extends CustomPainter {
     for (final floor in floors) {
       if (floor.length < 6) continue;
       final p = _polyline(floor, size, close: true);
-      canvas.drawPath(p, Paint()..color = AppTheme.accent.withValues(alpha: 0.10));
+      canvas.drawPath(p, Paint()..color = AppTheme.accent.withValues(alpha: 0.05));
       canvas.drawPath(
         p,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2
-          ..color = AppTheme.accent.withValues(alpha: 0.35),
+          ..strokeWidth = 1
+          ..color = AppTheme.accent.withValues(alpha: 0.2),
+      );
+    }
+
+    // Detected walls — thick solid lines, like a floor-plan drawing.
+    final wallPaint = Paint()
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.square
+      ..color = AppTheme.textPrimary.withValues(alpha: 0.85);
+    for (final w in walls) {
+      if (w.length != 4) continue;
+      canvas.drawLine(
+        Offset(w[0] * size.width, w[1] * size.height),
+        Offset(w[2] * size.width, w[3] * size.height),
+        wallPaint,
       );
     }
 
@@ -130,8 +148,15 @@ class ArPlanPainter extends CustomPainter {
     }
     if (path.length >= 2) {
       final start = Offset(path[0] * size.width, path[1] * size.height);
-      canvas.drawCircle(start, 7, Paint()..color = AppTheme.accent2);
-      canvas.drawCircle(start, 3, Paint()..color = Colors.white);
+      // Start point: hollow ring.
+      canvas.drawCircle(
+        start,
+        6,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = Colors.white,
+      );
     }
 
     // Scale bar: "1 m".
@@ -152,7 +177,61 @@ class ArPlanPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(ArPlanPainter old) =>
-      old.path != path || old.floors != floors || old.widthMeters != widthMeters;
+      old.path != path ||
+      old.floors != floors ||
+      old.walls != walls ||
+      old.widthMeters != widthMeters;
+}
+
+/// The "router is probably here" marker: an orange pin with a router icon.
+class RouterMarkerPainter extends CustomPainter {
+  RouterMarkerPainter({required this.x, required this.y, required this.lowConfidence});
+
+  /// Normalized position.
+  final double x;
+  final double y;
+
+  /// Drawn with a dashed "uncertainty" ring when the estimate is rough.
+  final bool lowConfidence;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(x * size.width, y * size.height);
+
+    if (lowConfidence) {
+      final ring = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = AppTheme.accent2.withValues(alpha: 0.7);
+      const dashes = 16;
+      for (var i = 0; i < dashes; i += 2) {
+        canvas.drawArc(Rect.fromCircle(center: c, radius: 30),
+            i * 2 * 3.14159 / dashes, 2 * 3.14159 / dashes, false, ring);
+      }
+    }
+
+    canvas.drawCircle(c, 15, Paint()..color = const Color(0xFF0B0B0B));
+    canvas.drawCircle(c, 13, Paint()..color = AppTheme.accent2);
+
+    const icon = Icons.router;
+    final tp = TextPainter(
+      text: TextSpan(
+        text: String.fromCharCode(icon.codePoint),
+        style: TextStyle(
+          fontFamily: icon.fontFamily,
+          package: icon.fontPackage,
+          fontSize: 16,
+          color: Colors.white,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
+  }
+
+  @override
+  bool shouldRepaint(RouterMarkerPainter old) =>
+      old.x != x || old.y != y || old.lowConfidence != lowConfidence;
 }
 
 /// Stretches the small heatmap image over the whole floor plan.
@@ -210,23 +289,9 @@ class SamplePointsPainter extends CustomPainter {
         );
       }
 
-      // Glow, dot, white outline.
-      canvas.drawCircle(
-        center,
-        10,
-        Paint()
-          ..color = color.withValues(alpha: 0.4)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
-      );
-      canvas.drawCircle(center, 6, Paint()..color = color);
-      canvas.drawCircle(
-        center,
-        6,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5
-          ..color = Colors.white,
-      );
+      // Dot with a dark ring so it stays visible on any background.
+      canvas.drawCircle(center, 7.5, Paint()..color = const Color(0xFF0B0B0B));
+      canvas.drawCircle(center, 5.5, Paint()..color = color);
 
       // dBm label under the dot.
       final tp = TextPainter(
@@ -235,7 +300,7 @@ class SamplePointsPainter extends CustomPainter {
           style: const TextStyle(
             color: Colors.white,
             fontSize: 10,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
             shadows: [Shadow(color: Colors.black, blurRadius: 3)],
           ),
         ),

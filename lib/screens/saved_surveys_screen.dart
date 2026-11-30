@@ -69,7 +69,7 @@ class _SavedSurveysScreenState extends State<SavedSurveysScreen> {
                             padding: const EdgeInsets.only(right: 24),
                             decoration: BoxDecoration(
                               color: AppTheme.danger.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius: BorderRadius.circular(10),
                             ),
                             child: const Icon(Icons.delete_outline, color: AppTheme.danger),
                           ),
@@ -109,7 +109,7 @@ class _SurveyTile extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(10),
         child: GlassCard(
           child: Row(
             children: [
@@ -118,7 +118,7 @@ class _SurveyTile extends StatelessWidget {
                 height: 48,
                 decoration: BoxDecoration(
                   color: AppTheme.accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
                   switch (survey.type) {
@@ -137,7 +137,7 @@ class _SurveyTile extends StatelessWidget {
                     Text(survey.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
                     const SizedBox(height: 2),
                     Text(
                       '${survey.points.length} samples · ${formatDate(survey.updatedAt)}',
@@ -155,7 +155,7 @@ class _SurveyTile extends StatelessWidget {
                 ),
                 child: Text(
                   avg == null ? '--' : 'avg ${avg.round()}',
-                  style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 12),
+                  style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 12),
                 ),
               ),
             ],
@@ -181,7 +181,7 @@ class _EmptyState extends StatelessWidget {
                 color: AppTheme.accent.withValues(alpha: 0.5)),
             const SizedBox(height: 16),
             const Text('No heatmaps yet',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
             const SizedBox(height: 6),
             const Text(
               'Start a new survey from the home screen. Surveys are saved automatically.',

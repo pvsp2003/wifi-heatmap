@@ -107,6 +107,8 @@ class ArSurveyActivity : Activity(), GLSurfaceView.Renderer {
     private val path = mutableListOf<Float>() // x0, z0, x1, z1, ...
     @Volatile private var floorY: Float? = null
     @Volatile private var floorPolygons: List<FloatArray> = emptyList()
+    /** Detected walls as floor-level line segments: x0, z0, x1, z1. */
+    @Volatile private var walls: List<FloatArray> = emptyList()
     private var lastSampleX = Float.NaN
     private var lastSampleZ = Float.NaN
     private var lastPathX = Float.NaN
@@ -155,7 +157,8 @@ class ArSurveyActivity : Activity(), GLSurfaceView.Renderer {
                 // 3. Start an AR session that also looks for the floor.
                 val newSession = Session(this)
                 val config = Config(newSession).apply {
-                    planeFindingMode = Config.PlaneFindingMode.HORIZONTAL
+                    // Floors (horizontal) AND walls (vertical).
+                    planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
                     updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
                     focusMode = Config.FocusMode.AUTO
                 }
@@ -313,13 +316,14 @@ class ArSurveyActivity : Activity(), GLSurfaceView.Renderer {
         }
     }
 
-    /** Finds horizontal planes; the lowest big one is the floor. */
+    /** Finds the floor (lowest horizontal plane) and the walls. */
     private fun updateFloor(s: Session) {
-        val planes = s.getAllTrackables(Plane::class.java).filter {
-            it.trackingState == TrackingState.TRACKING &&
-                it.type == Plane.Type.HORIZONTAL_UPWARD_FACING &&
-                it.subsumedBy == null
+        val all = s.getAllTrackables(Plane::class.java).filter {
+            it.trackingState == TrackingState.TRACKING && it.subsumedBy == null
         }
+        updateWalls(all.filter { it.type == Plane.Type.VERTICAL })
+
+        val planes = all.filter { it.type == Plane.Type.HORIZONTAL_UPWARD_FACING }
         if (planes.isEmpty()) return
 
         val lowest = planes.minOf { it.centerPose.ty() }
@@ -337,6 +341,39 @@ class ArSurveyActivity : Activity(), GLSurfaceView.Renderer {
                 out[i++] = world[2]
             }
             out
+        }
+    }
+
+    /**
+     * Turns each vertical plane into a wall segment seen from above.
+     * The wall runs along the horizontal direction perpendicular to the
+     * plane's normal; its ends are the furthest polygon points along it.
+     */
+    private fun updateWalls(verticals: List<Plane>) {
+        walls = verticals.mapNotNull { plane ->
+            val pose = plane.centerPose
+            val normal = pose.yAxis // a plane's Y axis points out of its surface
+            // Horizontal direction along the wall = normal × up.
+            var dx = -normal[2]
+            var dz = normal[0]
+            val len = hypot(dx, dz)
+            if (len < 1e-3f) return@mapNotNull null
+            dx /= len; dz /= len
+
+            val cx = pose.tx()
+            val cz = pose.tz()
+            var minT = Float.MAX_VALUE
+            var maxT = -Float.MAX_VALUE
+            val local = plane.polygon
+            local.rewind()
+            while (local.remaining() >= 2) {
+                val w = pose.transformPoint(floatArrayOf(local.get(), 0f, local.get()))
+                val t = (w[0] - cx) * dx + (w[2] - cz) * dz
+                if (t < minT) minT = t
+                if (t > maxT) maxT = t
+            }
+            if (maxT - minT < 0.4f) return@mapNotNull null // too small to be a wall
+            floatArrayOf(cx + dx * minT, cz + dz * minT, cx + dx * maxT, cz + dz * maxT)
         }
     }
 
@@ -367,7 +404,8 @@ class ArSurveyActivity : Activity(), GLSurfaceView.Renderer {
             TrackingState.TRACKING -> when {
                 smoothedRssi == null -> "Connect to Wi-Fi to start recording"
                 floorY == null -> "Tracking ✓  Tilt the camera down a bit so I can find the floor"
-                else -> "Tracking ✓  Walk slowly around the space"
+                walls.isEmpty() -> "Tracking ✓  Walk slowly · point at walls now and then to map them"
+                else -> "Tracking ✓  Walk slowly · ${walls.size} wall${if (walls.size == 1) "" else "s"} found"
             }
             TrackingState.PAUSED -> when (camera.trackingFailureReason) {
                 TrackingFailureReason.INSUFFICIENT_LIGHT -> "Too dark — turn on some lights"
@@ -415,6 +453,9 @@ class ArSurveyActivity : Activity(), GLSurfaceView.Renderer {
             root.put("floors", JSONArray().apply {
                 for (poly in floorPolygons) put(JSONArray().apply { poly.forEach { put(it.toDouble()) } })
             })
+            root.put("walls", JSONArray().apply {
+                for (wall in walls) put(JSONArray().apply { wall.forEach { put(it.toDouble()) } })
+            })
             root.put("floorDetected", fy != null)
             json = root.toString()
         }
@@ -451,7 +492,7 @@ class ArSurveyActivity : Activity(), GLSurfaceView.Renderer {
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(12))
-            background = panel(Color.argb(200, 7, 11, 17))
+            background = panel(Color.argb(220, 25, 25, 25), 12)
         }
         signalText = TextView(this).apply {
             textSize = 20f
@@ -461,7 +502,7 @@ class ArSurveyActivity : Activity(), GLSurfaceView.Renderer {
         }
         statusText = TextView(this).apply {
             textSize = 14f
-            setTextColor(Color.rgb(0x8A, 0x9B, 0xB0))
+            setTextColor(Color.rgb(0x9C, 0x9C, 0x9C))
             text = "Starting camera…"
         }
         top.addView(signalText)
@@ -475,12 +516,12 @@ class ArSurveyActivity : Activity(), GLSurfaceView.Renderer {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = panel(Color.argb(200, 7, 11, 17), 24)
+            background = panel(Color.argb(220, 25, 25, 25), 12)
         }
         val cancel = Button(this).apply {
             text = "Cancel"
             setTextColor(Color.WHITE)
-            background = panel(Color.argb(60, 255, 255, 255), 14)
+            background = panel(Color.argb(40, 255, 255, 255), 10)
             setOnClickListener { setResult(RESULT_CANCELED); finish() }
         }
         countText = TextView(this).apply {
@@ -493,7 +534,7 @@ class ArSurveyActivity : Activity(), GLSurfaceView.Renderer {
             text = "Finish"
             setTextColor(Color.BLACK)
             setTypeface(typeface, Typeface.BOLD)
-            background = panel(Color.rgb(0x00, 0xE5, 0xFF), 14)
+            background = panel(Color.rgb(0xEF, 0xEF, 0xEF), 10)
             setOnClickListener { finishSurvey() }
         }
         bottom.addView(cancel, LinearLayout.LayoutParams(dp(100), dp(48)))
@@ -509,9 +550,10 @@ class ArSurveyActivity : Activity(), GLSurfaceView.Renderer {
     /** Same color scale as the Flutter app (lib/heatmap/heatmap_colors.dart). */
     private fun colorForRssi(rssi: Int): Int {
         val stops = intArrayOf(-90, -80, -70, -60, -50)
+        // Red (dead) → gray (fair) → blue (strong).
         val colors = intArrayOf(
-            Color.rgb(0xD5, 0x00, 0x00), Color.rgb(0xFF, 0x6D, 0x00), Color.rgb(0xFF, 0xD6, 0x00),
-            Color.rgb(0x00, 0xE6, 0x76), Color.rgb(0x00, 0xB0, 0xFF)
+            Color.rgb(0xF0, 0x6B, 0x66), Color.rgb(0xB8, 0x43, 0x3F), Color.rgb(0x5E, 0x5E, 0x5E),
+            Color.rgb(0x23, 0x70, 0xCD), Color.rgb(0x6A, 0xAB, 0xF1)
         )
         if (rssi <= stops.first()) return colors.first()
         if (rssi >= stops.last()) return colors.last()

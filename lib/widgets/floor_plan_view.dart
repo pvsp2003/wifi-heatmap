@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../analysis/router_locator.dart';
 import '../models/survey.dart';
 import 'floor_plan_painters.dart';
 
@@ -20,7 +21,13 @@ class FloorPlanView extends StatelessWidget {
     this.onTapPosition,
     this.onLongPressPoint,
     this.pulse,
+    this.router,
+    this.showRouter = true,
   });
+
+  /// Estimated router position (null = not enough data).
+  final RouterEstimate? router;
+  final bool showRouter;
 
   final Survey survey;
 
@@ -79,7 +86,7 @@ class FloorPlanView extends StatelessWidget {
       child: SizedBox.fromSize(
         size: size,
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(10),
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -87,7 +94,7 @@ class FloorPlanView extends StatelessWidget {
               if (survey.type == FloorPlanType.image && image != null)
                 Image.file(image, fit: BoxFit.fill, gaplessPlayback: true)
               else if (survey.type == FloorPlanType.image)
-                const ColoredBox(color: Color(0xFF0C141D))
+                const ColoredBox(color: Color(0xFF141414))
               else if (survey.type == FloorPlanType.ar)
                 CustomPaint(
                   painter: ArPlanPainter(
@@ -95,6 +102,7 @@ class FloorPlanView extends StatelessWidget {
                     depthMeters: survey.depthMeters ?? 10,
                     path: survey.arPath,
                     floors: survey.arFloors,
+                    walls: survey.arWalls,
                   ),
                 )
               else
@@ -125,6 +133,22 @@ class FloorPlanView extends StatelessWidget {
                   ),
                 ),
               ),
+
+              // 4. Estimated router position.
+              if (router != null)
+                IgnorePointer(
+                  child: AnimatedOpacity(
+                    opacity: showRouter ? 1 : 0,
+                    duration: const Duration(milliseconds: 300),
+                    child: CustomPaint(
+                      painter: RouterMarkerPainter(
+                        x: router!.x,
+                        y: router!.y,
+                        lowConfidence: router!.confidence == EstimateConfidence.low,
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

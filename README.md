@@ -4,15 +4,19 @@ An Android app that maps Wi-Fi signal strength around your home or office.
 Walk around, tap where you're standing, and the app builds a smooth color
 heatmap over your floor plan:
 
-- **Blue / green**: strong signal
-- **Yellow**: medium signal
-- **Orange / red**: weak signal or a dead zone
+- **Blue**: strong signal
+- **Gray**: fair signal
+- **Red**: weak signal or a dead zone
+
+The map uses a red ↔ gray ↔ blue scale rather than a rainbow, because it's easier to read, including for colorblind people.
 
 ## Features
 
 - A live signal gauge that updates every second: dBm, a 0–100 % quality bar, network name (SSID), channel, band, frequency and link speed
 - **AR walk mode (no map needed):** ARCore tracks the phone through the camera. As you walk, it records the signal every 0.5 m, detects the floor, and builds the map in real meters.
-- **3D view:** a rotatable 3D scene with the heatmap on the floor and a pillar for every reading. Taller pillars mean a stronger signal.
+- **3D room model:** in AR mode, ARCore also detects **walls**. The 3D view shows them standing around a heatmap floor, with a pillar for every reading (taller pillars mean a stronger signal).
+- **Router finder:** estimates where your router is from how the signal fades with distance (the log-distance path-loss model), and shows it as an orange marker.
+- **Coverage report:** the percentage of the area in each signal band, average/best/worst readings, the area in m² (AR only), and plain-English suggestions for fixing dead zones.
 - Floor plans from an **uploaded image**, a **camera photo**, or a **blank grid**
 - Tap to record a sample. Each sample averages the last 3 readings so values are steadier.
 - A smooth heatmap made with **IDW (Inverse Distance Weighting)** interpolation, drawn semi-transparent so the floor plan stays visible
@@ -50,6 +54,9 @@ wifi_heatmap/
 │   │   ├── ar_service.dart      ← opens AR mode, turns the walk into a map
 │   │   ├── storage_service.dart ← saves/loads surveys as JSON files
 │   │   └── export_service.dart  ← makes the PNG and opens the share sheet
+│   ├── analysis/
+│   │   ├── router_locator.dart  ← estimates the router position
+│   │   └── coverage_report.dart ← band percentages + suggestions
 │   ├── heatmap/                 ← the math and drawing
 │   │   ├── idw_interpolator.dart← IDW: estimates signal between points
 │   │   ├── heatmap_colors.dart  ← dBm → color scale
@@ -171,7 +178,9 @@ Android phone to install it. You may need to allow "Install unknown apps".
 3. Hold the phone upright with the camera pointing ahead and slightly down. Move it gently side to side until the screen shows **"Tracking ✓"**.
 4. Walk **slowly** through every room. A colored dot drops on the floor every half meter. The color shows the signal at that spot.
 5. Tap **Finish**. The app builds the map automatically: a 1 m grid, the detected floor area, your walking route (it starts at the purple dot), and the heatmap.
-6. Tap **3D** to see the result as a rotatable 3D scene.
+6. Tap **3D** to see your room in 3D, with walls, the heatmap floor and the router pole. Tap **Report** for the coverage summary and tips.
+
+To map walls, point the camera at each wall for a second or two as you pass it. The top card counts the walls found.
 
 AR needs light and some visual detail. Blank white walls or dark rooms make tracking pause, and the hint at the top tells you why.
 

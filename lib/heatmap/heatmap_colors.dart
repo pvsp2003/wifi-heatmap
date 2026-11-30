@@ -2,24 +2,29 @@ import 'dart:ui';
 
 /// The color scale for signal strength.
 ///
-///   -90 dBm and below → deep red   (dead zone)
-///   -80 dBm           → orange     (weak)
-///   -70 dBm           → yellow     (medium)
-///   -60 dBm           → green      (good)
-///   -50 dBm and above → blue/cyan  (strong)
+/// It's a *diverging* scale: two colors pulling away from a neutral middle.
 ///
-/// Values in between are blended smoothly.
+///   -90 dBm and below → red        (dead zone)
+///   -80 dBm           → light red  (weak)
+///   -70 dBm           → gray       (fair — the neutral midpoint)
+///   -60 dBm           → mid blue   (good)
+///   -50 dBm and above → light blue (strong)
+///
+/// Why not a rainbow (red→yellow→green→blue)? Rainbows have no natural order,
+/// make bands that aren't in the data, and red/green is hard for colorblind
+/// people to tell apart. Red vs blue reads clearly for almost everyone.
+/// The ends are the brightest steps because the app has a dark background.
 class HeatmapColors {
   HeatmapColors._();
 
   static const List<double> dbmStops = [-90, -80, -70, -60, -50];
 
   static const List<Color> colors = [
-    Color(0xFFD50000), // red
-    Color(0xFFFF6D00), // orange
-    Color(0xFFFFD600), // yellow
-    Color(0xFF00E676), // green
-    Color(0xFF00B0FF), // blue
+    Color(0xFFF06B66), // red        — dead zone
+    Color(0xFFB8433F), // deep red   — weak
+    Color(0xFF5E5E5E), // gray       — fair (neutral)
+    Color(0xFF2370CD), // blue       — good
+    Color(0xFF6AABF1), // light blue — strong
   ];
 
   /// Positions of each color in a 0..1 gradient (for legends).
@@ -27,13 +32,6 @@ class HeatmapColors {
     final lo = dbmStops.first, hi = dbmStops.last;
     return [for (final s in dbmStops) (s - lo) / (hi - lo)];
   }
-
-  /// Gradient positions for the gauge, which spans -100..-50 dBm
-  /// (i.e. 0..100 % quality).
-  static List<double> get gaugeStops =>
-      [0, for (final s in dbmStops) (s + 100) / 50];
-
-  static List<Color> get gaugeColors => [colors.first, ...colors];
 
   /// The color for a given signal strength.
   static Color forRssi(double rssi) {
