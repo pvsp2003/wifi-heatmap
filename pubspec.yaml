@@ -1,0 +1,29 @@
+# pubspec.yaml — the "shopping list" for a Flutter app.
+# It names the app and lists the packages (libraries) it depends on.
+name: wifi_heatmap
+description: Map Wi-Fi signal strength around your space as a color heatmap.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Asks Android for the location permission (needed to read Wi-Fi info).
+  permission_handler: ^11.4.0
+  # Lets the user pick a floor-plan picture from the gallery or camera.
+  image_picker: ^1.1.2
+  # Finds the app's private folders for saving heatmaps.
+  path_provider: ^2.1.5
+  # Opens Android's share sheet to export the heatmap image.
+  share_plus: ^11.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

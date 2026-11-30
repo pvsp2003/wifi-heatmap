@@ -1,0 +1,6 @@
+# Turns on Flutter's recommended code-style checks.
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+include: package:flutter_lints/flutter.yaml
